@@ -20,6 +20,9 @@ Uso::
 
 ``--time-mode valid`` usa invece il tempo valido UTC per il sole e per il NetCDF, hour=TRUE
 e il metabolismo di ogni pixel per clomin/clomax (mrt_globe sempre con 0.15 m).
+In questa modalità il nome del file è l'ora locale italiana del tempo valido, con l'offset
+(CET = UTC+1, CEST = UTC+2) del primo file tenuto fisso per tutto il run: d'inverno con
+``--first-step 12`` il primo file è ``…00`` come d'estate con ``--first-step 11``.
 
 Il file mol01gfs12_2026112412.nc prodotto in R è riprodotto entro 0.01 su tutte le variabili
 (arrotondamenti a 2 decimali), tranne una manciata di pixel sui limiti di classe.
@@ -171,6 +174,15 @@ def write_step(out, fields, lat, lon, tnc, attrs=None, compress=False):
     nc.to_netcdf(out, format="NETCDF4", encoding=enc, unlimited_dims=["record"])
 
 
+def rome_offset_h(t) -> int:
+    """Scarto in ore tra l'ora italiana (Europe/Rome) e l'UTC all'istante t (datetime64 UTC): 1 o 2."""
+    from datetime import timezone
+    from zoneinfo import ZoneInfo
+
+    dt = t.astype("datetime64[s]").astype(object).replace(tzinfo=timezone.utc)
+    return int(dt.astimezone(ZoneInfo("Europe/Rome")).utcoffset().total_seconds() // 3600)
+
+
 def crea_netcdf(grib, outdir="esempio", first_step=11, n_files=72, time_mode="r", workers=None,
                 compress=False, prefix="mol01gfs12_", fillrk=None, verbose=True) -> list[Path]:
     t_start = time.perf_counter()
@@ -194,9 +206,17 @@ def crea_netcdf(grib, outdir="esempio", first_step=11, n_files=72, time_mode="r"
     if not n_files:
         n_files = ds.sizes.get("valid_time", 1) - (first_step - 1)
     files = []
+    offset = rome_offset_h(run + np.timedelta64(first_step - 1, "h"))  # fisso per tutto il run
+    if verbose and time_mode == "valid":
+        print(f"Nomi dei file in ora italiana: UTC+{offset} (passo iniziale {first_step})", flush=True)
     for i in range(1, n_files + 1):
         t0 = time.perf_counter()
-        label = run_day + np.timedelta64(1, "D") + np.timedelta64(first_step - 11 + i - 1, "h")  # = valido + 2 h
+        if time_mode == "valid":
+            # ora locale italiana del tempo valido, con offset costante nel run
+            label = run + np.timedelta64(first_step - 1 + i - 1 + offset, "h")
+        else:
+            # come lo script R storico: sempre valido + 2 h
+            label = run_day + np.timedelta64(1, "D") + np.timedelta64(first_step - 11 + i - 1, "h")
         out = outdir / f"{prefix}{label.astype(object):%Y%m%d%H}.nc"
         fields, lat, lon, valid, tnc = compute_step(ds, run, i, time_mode, first_step, fill, workers)
         write_step(out, fields, lat, lon, tnc, compress=compress, attrs={
