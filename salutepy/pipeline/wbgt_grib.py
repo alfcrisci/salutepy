@@ -44,6 +44,15 @@ from ..raster.io import open_raster
 from ..raster.variables import standardize
 
 
+# nomi con cui ogni variabile standard puo' comparire nel GRIB (per i messaggi d'errore)
+_GRIB_NAMES = {
+    "t": "la temperatura a 2 m (2t / t2m)",
+    "td": "la temperatura di rugiada a 2 m (2d / d2m)",
+    "wind": "il vento a 10 m (10u + 10v / u10 + v10, oppure 10si / si10)",
+    "solar": "la radiazione globale (dswrf / sdswrf / avg_sdswrf)",
+}
+
+
 def wbgt_from_grib(path, timesteps=(11, 83), time_mode: str = "valid", hour: bool | None = None,
                    workers: int | None = None, solar_time_correction: bool = False,
                    valid_time=None, r_first_step: int = 11) -> xr.Dataset:
@@ -80,7 +89,7 @@ def wbgt_from_grib(path, timesteps=(11, 83), time_mode: str = "valid", hour: boo
     std = standardize(ds)
     for v in ("t", "td", "wind", "solar"):
         if v not in std:
-            raise KeyError(f"Nel GRIB manca la variabile '{v}' (trovate: {list(ds.data_vars)})")
+            raise KeyError(f"Nel GRIB manca {_GRIB_NAMES[v]} (trovate: {list(ds.data_vars)})")
 
     t = std["t"].transpose("valid_time", ...) if "valid_time" in std["t"].dims else std["t"].expand_dims("valid_time")
     dims = t.dims
