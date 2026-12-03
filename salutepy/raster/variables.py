@@ -47,6 +47,9 @@ ALIASES = {
 }
 
 
+STAT_PREFIXES = ("avg_",)
+
+
 def _find(ds: xr.Dataset, key: str, mapping: dict):
     if key in mapping:
         name = mapping[key]
@@ -60,6 +63,11 @@ def _find(ds: xr.Dataset, key: str, mapping: dict):
     for name in ALIASES.get(key, []):
         if name.lower() in lower:
             return ds[lower[name.lower()]]
+    # ecCodes >= 2.34 names time-averaged fields with an "avg_" prefix (e.g. MOLOCH dswrf -> avg_sdswrf)
+    stripped = {v.lower()[len(p):]: v for v in ds.data_vars for p in STAT_PREFIXES if v.lower().startswith(p)}
+    for name in ALIASES.get(key, []):
+        if name.lower() in stripped:
+            return ds[stripped[name.lower()]]
     return None
 
 

@@ -50,6 +50,13 @@ def test_standardize_units():
     assert float(std.rh.max()) <= 100
 
 
+def test_standardize_avg_prefix():
+    # ecCodes recenti: la radiazione mediata di MOLOCH arriva come avg_sdswrf
+    ds = synthetic().rename({"sdswrf": "avg_sdswrf"})
+    std = raster.standardize(ds)
+    np.testing.assert_array_equal(std.solar.values, ds.avg_sdswrf.values)
+
+
 def test_netcdf_roundtrip_and_parallel(tmp_path):
     ds = synthetic()
     f = tmp_path / "in.nc"
