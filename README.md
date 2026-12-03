@@ -1,4 +1,4 @@
-# salutepy
+# salutepy <img src="docs/logo.png" align="right" height="139" alt="salutepy logo" />
 
 **Biometeorological indices and the Meteosalute processing chain in Python**
 **Indici biometeorologici e catena di elaborazione Meteosalute in Python**
