@@ -1,5 +1,7 @@
 # salutepy <img src="docs/logo.png" align="right" height="139" alt="salutepy logo" />
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24525397.svg)](https://doi.org/10.5281/zenodo.24525397)
+
 **Biometeorological indices and the Meteosalute processing chain in Python**
 **Indici biometeorologici e catena di elaborazione Meteosalute in Python**
 
