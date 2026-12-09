@@ -25,6 +25,26 @@ def test_wbgt_from_grib(tmp_path):
     td = ds.d2m.values - 273.15
     w2 = reducewind(np.hypot(ds.u10.values, ds.v10.values))
     lat, lon = np.meshgrid(ds.latitude.values, ds.longitude.values, indexing="ij")
-    exp = wbgt_liljegren(t, td, w2, ds.sdswrf.values, np.datetime64(when, "s"), lon, lat, hour=True)
+    exp = wbgt_liljegren(t, td, w2, ds.sdswrf.values, np.datetime64(when, "s"), lon, lat, hour=True,
+                         solar_time_correction=True, pair=1013.25)
     np.testing.assert_allclose(out.wbgtsun.values[0], exp["data"], atol=1e-4)
     np.testing.assert_allclose(out.wbgtsha.values[0], 0.7 * exp["Tnwb"] + 0.3 * t, atol=1e-4)
+    assert out.attrs["pair_hPa"] == 1013.25
+    assert out.attrs["solar_time_correction"] == "True"
+    # time_mode="r" resta a 1010 hPa come HeatStress / script R operativo
+    out_r = wbgt_from_grib(f, timesteps=None, workers=2, time_mode="r")
+    assert out_r.attrs["pair_hPa"] == 1010.0
+    assert out_r.attrs["solar_time_correction"] == "False"
+
+    # GRIB (time_mode="valid") e indici_tif danno lo stesso WBGT se al TIF si passa la vera altezza del sole
+    from salutepy.indices.wbgt_fast import _date_parts, cal_zenith, dewp2hurs_scalar
+    from salutepy.raster.indici_tif import calcola
+
+    y, doy, hr = _date_parts(np.datetime64(when, "s"), t.shape)
+    elev = 90 - np.vectorize(lambda lo, la: cal_zenith(y[0], doy[0], hr[0], lo, la, True, True))(lon, lat)
+    g = out.isel(valid_time=0)                 # ingressi come decodificati dal GRIB
+    rh = np.vectorize(dewp2hurs_scalar)(g.ta2m.values, g.td2m.values)
+    tif = calcola(g.ta2m.values, rh, g.wind10m.values, g.solar.values, elev, wind_height=10)
+    np.testing.assert_allclose(tif["wbgtsun"], out.wbgtsun.values[0], atol=1e-6)
+    np.testing.assert_allclose(tif["wbgtsha"], out.wbgtsha.values[0], atol=1e-6)
+    np.testing.assert_allclose(tif["tglob"], out.tglob.values[0], atol=1e-6)

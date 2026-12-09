@@ -18,10 +18,11 @@ Catena di calcolo (come Meteosalute):
 
 Uso::
 
-    python -m salutepy.raster.indici_tif --t t2m.tif --rh rh.tif --wind ws10.tif --rad glob.tif --elev 55 -o indici
+    python -m salutepy.raster.indici_tif --t t2m.tif --rh rh.tif --wind ws2.tif --rad glob.tif --elev 55 -o indici
+    python -m salutepy.raster.indici_tif --t t2m.tif --rh rh.tif --wind ws10.tif --wind-height 10 --rad glob.tif --elev 55 -o indici
     python -m salutepy.raster.indici_tif --t t.tif --rh rh.tif --wind w.tif --rad r.tif --elev elev.tif -o indici
 
-Unità: t in degC, rh in %, vento in m/s (all'altezza ``--wind-height``, default 10 m), radiazione in W/m2,
+Unità: t in degC, rh in %, vento in m/s (all'altezza ``--wind-height``, default 2 m), radiazione in W/m2,
 elevazione in gradi. Se i GeoTIFF hanno più bande (es. ore), ogni banda è calcolata e scritta nello stesso
 ordine. Un file per indice in ``-o`` (stessa griglia e proiezione degli ingressi, nodata -9999).
 """
@@ -88,7 +89,7 @@ def _input(value, name, ref=None):
     return a, prof
 
 
-def calcola(t, rh, wind, rad, elev, wind_height=10.0, tmrt="globe", pair=1013.25, workers=None, globe_diam=0.15,
+def calcola(t, rh, wind, rad, elev, wind_height=2.0, tmrt="globe", pair=1013.25, workers=None, globe_diam=0.15,
             vpd_unit="hPa"):
     """
     Calcola tutti gli indici su array già letti (si allineano per broadcasting).
@@ -136,7 +137,7 @@ def calcola(t, rh, wind, rad, elev, wind_height=10.0, tmrt="globe", pair=1013.25
 SOLO_T_RH = {"vpd", "airtiwtl", "airtwtl"}
 
 
-def indici_da_geotiff(t, rh, wind, rad, elev, outdir="indici", wind_height=10.0, tmrt="globe",
+def indici_da_geotiff(t, rh, wind, rad, elev, outdir="indici", wind_height=2.0, tmrt="globe",
                       pair=1013.25, indices=None, workers=None, verbose=True, globe_diam=0.15,
                       vpd_unit="hPa") -> list[Path]:
     """Legge i GeoTIFF, calcola gli indici e scrive un GeoTIFF per indice in ``outdir``."""
@@ -186,7 +187,8 @@ def main(argv=None):
     ap.add_argument("--elev", help="altezza del sole (gradi), GeoTIFF o numero (non servono vento, radiazione "
                     "ed elevazione se si chiedono solo vpd, airtiwtl, airtwtl)")
     ap.add_argument("-o", "--outdir", default="indici")
-    ap.add_argument("--wind-height", type=float, default=10.0, help="quota del vento in ingresso (m)")
+    ap.add_argument("--wind-height", type=float, default=2.0,
+                    help="quota del vento in ingresso (m); default 2, 10 per vento a 10 m (es. da GRIB)")
     ap.add_argument("--tmrt", default="globe", choices=["globe", "solar"])
     ap.add_argument("--globe-diam", type=float, default=0.15,
                     help="diametro (m) per mrt_globe: 0.15 = come i NetCDF operativi (default); 0.05 = globo di Liljegren")

@@ -113,10 +113,11 @@ python -m salutepy.raster run.grb2 -i utci,pet,humidex -o indices.nc -w 8
 **2. Indices from GeoTIFF rasters without date and time**
 
 Temperature, relative humidity, wind and global radiation, plus the sun elevation (a raster or a
-single value) instead of the date and time:
+single value) instead of the date and time. The wind is taken at 2 m by default; for wind at 10 m
+(e.g. from a GRIB) add `--wind-height 10`:
 
 ```bash
-python -m salutepy.raster.indici_tif --t t2m.tif --rh rh.tif --wind ws10.tif --rad glob.tif --elev 55 -o indices
+python -m salutepy.raster.indici_tif --t t2m.tif --rh rh.tif --wind ws2.tif --rad glob.tif --elev 55 -o indices
 ```
 
 It writes one GeoTIFF per index (UTCI, PET, WBGT sun/shade, mean radiant and globe temperature, the
@@ -283,10 +284,11 @@ python -m salutepy.raster run.grb2 -i utci,pet,humidex -o indici.nc -w 8
 **2. Indici da GeoTIFF senza data e ora**
 
 Temperatura, umidità relativa, vento e radiazione globale, più l'altezza del sole (raster o valore
-unico) al posto di data e ora:
+unico) al posto di data e ora. Il vento si intende a 2 m; per vento a 10 m (per esempio da GRIB)
+aggiungete `--wind-height 10`:
 
 ```bash
-python -m salutepy.raster.indici_tif --t t2m.tif --rh rh.tif --wind ws10.tif --rad glob.tif --elev 55 -o indici
+python -m salutepy.raster.indici_tif --t t2m.tif --rh rh.tif --wind ws2.tif --rad glob.tif --elev 55 -o indici
 ```
 
 Scrive un GeoTIFF per indice (UTCI, PET, WBGT sole/ombra, temperatura media radiante e del globo, le

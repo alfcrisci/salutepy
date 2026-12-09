@@ -164,6 +164,7 @@ def test_cli(tmp_path):
 
 def test_heatstress_indices_on_grid(tmp_path):
     from salutepy.indices import heatstress_np as hs
+    from salutepy.indices.misc import reducewind
     from salutepy.indices.wbgt_fast import wbgt_bernard, wbgt_liljegren
 
     std = raster.standardize(synthetic())
@@ -176,9 +177,31 @@ def test_heatstress_indices_on_grid(tmp_path):
     t, td, rh, w, s = std.t.values, std.td.values, std.rh.values, std.wind.values, std.solar.values
     lat, lon = xr.broadcast(std.latitude, std.longitude)
     times = np.broadcast_to(std.time.values[:, None, None], t.shape)
-    exp = wbgt_liljegren(t, td, w, s, times, np.broadcast_to(lon.values, t.shape), np.broadcast_to(lat.values, t.shape),
-                         hour=True)["data"]
+    exp = wbgt_liljegren(t, td, reducewind(w), s, times, np.broadcast_to(lon.values, t.shape), np.broadcast_to(lat.values, t.shape),
+                         hour=True, solar_time_correction=True, pair=1013.25)["data"]
     np.testing.assert_allclose(one.wbgt.values, exp)
     np.testing.assert_allclose(one.wbgt_bernard.values, wbgt_bernard(t, td)["data"])
     np.testing.assert_allclose(one.swbgt.values, hs.swbgt(t, rh))
     assert "discomfort_index_class" in one and "effective_temp_class" in one
+
+
+def test_wind_heights_as_indici_tif():
+    """Vento del dataset a 10 m (come nei GRIB) ridotto per indice come raster.indici_tif:
+    UTCI 10 m, PET 1.1 m, mrt_globe e WBGT 2 m; ``wind_height`` cambia la quota di partenza."""
+    from salutepy.indices.misc import reducewind
+
+    std = raster.standardize(synthetic())
+    std["tmrt"] = std.t + 5.0
+    std["tg"] = std.t + 3.0
+    res = raster.compute(std, ["utci", "pet", "mrt_globe"], workers=1)
+    t, rh, w, p = std.t.values, std.rh.values, std.wind.values, std.pair.values
+    tm, tg = std.tmrt.values, std.tg.values
+    np.testing.assert_allclose(res.utci.values, b.utci(t, rh, w, tm))
+    np.testing.assert_allclose(res.pet.values, pet_hoppe(t, rh, reducewind(w, 10, 1.1), tm, p))
+    np.testing.assert_allclose(res.mrt_globe.values, b.mrt_globe(t, tg, reducewind(w, 10, 2), 0.15, 0.95))
+    # vento gia' a 2 m nel dataset
+    res2 = raster.compute(std, ["utci", "pet", "mrt_globe"], workers=1,
+                          params={k: {"wind_height": 2.0} for k in ("utci", "pet", "mrt_globe")})
+    np.testing.assert_allclose(res2.utci.values, b.utci(t, rh, reducewind(w, 2, 10), tm))
+    np.testing.assert_allclose(res2.pet.values, pet_hoppe(t, rh, reducewind(w, 2, 1.1), tm, p))
+    np.testing.assert_allclose(res2.mrt_globe.values, b.mrt_globe(t, tg, w, 0.15, 0.95))

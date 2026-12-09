@@ -38,14 +38,15 @@ class IndexSpec:
 
 INDICES = {
     "utci": IndexSpec("utci", ("t", "rh", "wind", "tmrt"), "degC", "Universal Thermal Climate Index",
-                      "Broede et al. (2012) Int. J. Biometeorol. 56: 481-494", "utci"),
+                      "Broede et al. (2012) Int. J. Biometeorol. 56: 481-494", "utci", {"wind_height": 10.0}),
     "pet": IndexSpec("pet", ("t", "rh", "wind", "tmrt", "pair"), "degC",
                      "Physiological Equivalent Temperature (Hoeppe, VDI 3787)",
-                     "Hoeppe (1999) Int. J. Biometeorol. 43: 71-75; VDI 3787 Part 2", "pet"),
+                     "Hoeppe (1999) Int. J. Biometeorol. 43: 71-75; VDI 3787 Part 2", "pet", {"wind_height": 10.0}),
     "wbgt": IndexSpec("wbgt", ("t", "td", "wind", "solar", "time", "lat", "lon"), "degC",
                       "Wet Bulb Globe Temperature outdoor (Liljegren, HeatStress)",
                       "Liljegren et al. (2008) J. Occup. Environ. Hyg. 5: 645-655; R package HeatStress",
-                      None, {"hour": True, "solar_time_correction": False}),
+                      None, {"hour": True, "solar_time_correction": True, "pair": 1013.25,
+                       "wind_height": 10.0}),
     "wbgt_bernard": IndexSpec("wbgt_bernard", ("t", "td"), "degC", "Wet Bulb Globe Temperature in shade/indoor (Bernard, HeatStress)",
                               "Bernard & Pourmoghani (1999); Lemke & Kjellstrom (2012) Ind. Health 50: 267-278"),
     "swbgt": IndexSpec("swbgt", ("t", "rh"), "degC", "Simplified WBGT (ABM, Lemke & Kjellstrom constants; HeatStress)",
@@ -73,7 +74,7 @@ INDICES = {
     "windchill": IndexSpec("windchill", ("t", "wind"), "degC", "Wind chill equivalent temperature",
                            "Osczevski & Bluestein (2005) Bull. Amer. Meteor. Soc. 86: 1453-1458", "windchill"),
     "mrt_globe": IndexSpec("mrt_globe", ("t", "tg", "wind"), "degC", "Mean radiant temperature from globe temperature",
-                           "ISO 7726:1998", None, {"diam_globe": 0.15, "emis_globe": 0.95}),
+                           "ISO 7726:1998", None, {"diam_globe": 0.15, "emis_globe": 0.95, "wind_height": 10.0}),
     "mrt_solar": IndexSpec("mrt_solar", ("t", "rh", "solar", "sunelev"), "degC",
                            "Mean radiant temperature from solar radiation",
                            "Jendritzky et al. (1990); mrt_solar_proj of biometeo.js", None,
@@ -84,6 +85,11 @@ INDICES = {
     "sunelev": IndexSpec("sunelev", ("time", "lat", "lon"), "degree", "Solar elevation",
                          "Blanco-Muriel et al. (2001) Solar Energy 70: 431-441"),
 }
+
+
+# quota (m) del vento richiesta da ogni indice, come raster.indici_tif: il vento del dataset (a
+# ``wind_height`` m, default 10 come nei GRIB) e' ridotto con reducewind (profilo logaritmico)
+WIND_TARGET = {"utci": 10.0, "pet": 1.1, "mrt_globe": 2.0, "wbgt": 2.0}
 
 
 def vpd_factor(unit: str) -> float:
@@ -274,6 +280,11 @@ def compute(std: xr.Dataset, indices, workers: int | None = None, classes: bool 
             arrs["tmrt"] = tmrt_array()
         if "sunelev" in spec.inputs:
             arrs["sunelev"] = need_sunelev()
+        if name in WIND_TARGET:
+            from ..indices.misc import reducewind
+
+            if p["wind_height"] != WIND_TARGET[name]:
+                arrs["wind"] = reducewind(arrs["wind"], ref=p["wind_height"], fin=WIND_TARGET[name])
         if name in ("pet", "wbgt", "wbgt_bernard"):
             # compiled (numba) kernels, parallel in threads
             from ..indices import pet as petmod
@@ -288,7 +299,8 @@ def compute(std: xr.Dataset, indices, workers: int | None = None, classes: bool 
             elif name == "wbgt":
                 results[name] = wbgt_fast.wbgt_liljegren(arrs["t"], arrs["td"], arrs["wind"], arrs["solar"], arrs["time"],
                                                          arrs["lon"], arrs["lat"], hour=p["hour"],
-                                                         solar_time_correction=p["solar_time_correction"])["data"]
+                                                         solar_time_correction=p["solar_time_correction"],
+                                                         pair=p["pair"])["data"]
             else:
                 results[name] = wbgt_fast.wbgt_bernard(arrs["t"], arrs["td"])["data"]
         else:

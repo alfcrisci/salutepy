@@ -21,6 +21,15 @@ Tempo usato per la posizione del sole (``time_mode``):
   (wbgt.Liljegren usa sempre le 12 UTC di quel giorno, perché lo script non passa ``hour``).
   Serve per confrontare i risultati con quelli prodotti in R.
 
+Pressione dell'aria (``pair``, hPa, costante su tutta la griglia): None = 1013.25 hPa con
+``time_mode="valid"``, come ``raster.indici_tif`` e ``raster.compute``; 1010 hPa con ``time_mode="r"``,
+il default di HeatStress::wbgt.Liljegren usato dallo script R operativo.
+
+Correzione del tempo solare (``solar_time_correction``): None = True con ``time_mode="valid"``, cioè
+angolo orario con longitudine di ogni pixel ed equazione del tempo, quindi la vera altezza del sole come
+in ``raster.indici_tif`` quando gli si passa l'elevazione reale; False con ``time_mode="r"``, come
+HeatStress::calZenith (ogni punto trattato come se fosse a longitudine 0).
+
 Uso::
 
     from salutepy.pipeline.wbgt_grib import wbgt_from_grib
@@ -44,6 +53,9 @@ from ..raster.io import open_raster
 from ..raster.variables import standardize
 
 
+PAIR_DEFAULT = 1013.25   # hPa, come raster.indici_tif
+PAIR_R = 1010.0          # hPa, default di HeatStress::wbgt.Liljegren (script R operativo)
+
 # nomi con cui ogni variabile standard puo' comparire nel GRIB (per i messaggi d'errore)
 _GRIB_NAMES = {
     "t": "la temperatura a 2 m (2t / t2m)",
@@ -54,8 +66,9 @@ _GRIB_NAMES = {
 
 
 def wbgt_from_grib(path, timesteps=(11, 83), time_mode: str = "valid", hour: bool | None = None,
-                   workers: int | None = None, solar_time_correction: bool = False,
-                   valid_time=None, r_first_step: int = 11) -> xr.Dataset:
+                   workers: int | None = None, solar_time_correction: bool | None = None,
+                   valid_time=None, r_first_step: int = 11, pair: float | None = None,
+                   wind_height: float = 10.0) -> xr.Dataset:
     """
     Calcola wbgtsun, wbgtsha, tglob e tnwb (degC) per ogni passo e ogni pixel di un GRIB2 MOLOCH.
 
@@ -67,14 +80,20 @@ def wbgt_from_grib(path, timesteps=(11, 83), time_mode: str = "valid", hour: boo
     hour : True usa l'ora del dato per l'angolo zenitale; default True con "valid", False con "r".
     workers : thread di calcolo (default: tutti i processori).
     solar_time_correction : corregge l'angolo orario con longitudine ed equazione del tempo
-        (HeatStress non lo fa); default False, come in R.
+        (HeatStress non lo fa); None = True con "valid", False con "r" (vedi il modulo).
     valid_time : uno o più tempi validi (UTC) da calcolare; se dato, sostituisce ``timesteps``.
     r_first_step : con time_mode="r", il passo cdo (da 1) che nello script R è i = 1 (default 11).
+    pair : pressione dell'aria (hPa); None = 1013.25 con "valid", 1010 con "r" (vedi il modulo).
+    wind_height : quota (m) del vento nel GRIB, ridotto a 2 m con ``reducewind`` (default 10).
     """
     if time_mode not in ("valid", "r"):
         raise ValueError("time_mode deve essere 'valid' oppure 'r'")
     if hour is None:
         hour = time_mode == "valid"
+    if pair is None:
+        pair = PAIR_R if time_mode == "r" else PAIR_DEFAULT
+    if solar_time_correction is None:
+        solar_time_correction = time_mode == "valid"
     if HAVE_NUMBA and workers:
         import numba
 
@@ -94,7 +113,7 @@ def wbgt_from_grib(path, timesteps=(11, 83), time_mode: str = "valid", hour: boo
     t = std["t"].transpose("valid_time", ...) if "valid_time" in std["t"].dims else std["t"].expand_dims("valid_time")
     dims = t.dims
     td = std["td"].transpose(*dims).values
-    wind2m = reducewind(std["wind"].transpose(*dims).values)
+    wind2m = reducewind(std["wind"].transpose(*dims).values, ref=wind_height, fin=2.0)
     solar = std["solar"].transpose(*dims).values
     lat, lon = xr.broadcast(std["latitude"], std["longitude"])
     lat2 = np.broadcast_to(lat.transpose("latitude", "longitude").values, t.shape)
@@ -113,7 +132,7 @@ def wbgt_from_grib(path, timesteps=(11, 83), time_mode: str = "valid", hour: boo
     times3 = np.broadcast_to(times.reshape(-1, 1, 1), t.shape)
 
     res = wbgt_liljegren(t.values, td, wind2m, solar, times3, lon2, lat2, hour=hour,
-                         solar_time_correction=solar_time_correction)
+                         solar_time_correction=solar_time_correction, pair=pair)
 
     coords = t.coords
     out = xr.Dataset(
@@ -137,6 +156,7 @@ def wbgt_from_grib(path, timesteps=(11, 83), time_mode: str = "valid", hour: boo
         "time_mode": time_mode,
         "hour": str(hour),
         "solar_time_correction": str(solar_time_correction),
+        "pair_hPa": float(pair),
     }
     return out
 
@@ -149,9 +169,17 @@ def main(argv=None) -> int:
     ap.add_argument("-w", "--workers", type=int, default=None)
     ap.add_argument("--steps", default="11,83", help="primo,ultimo passo (da 1) oppure 'all'")
     ap.add_argument("--time-mode", default="valid", choices=["valid", "r"])
+    ap.add_argument("--pair", type=float, default=None,
+                    help="pressione (hPa); default 1013.25 con --time-mode valid, 1010 con r")
+    ap.add_argument("--wind-height", type=float, default=10.0, help="quota del vento nel GRIB (m), default 10")
+    ap.add_argument("--solar-time-correction", action=argparse.BooleanOptionalAction, default=None,
+                    help="angolo orario con longitudine ed equazione del tempo; default sì con "
+                         "--time-mode valid, no con r")
     args = ap.parse_args(argv)
     steps = None if args.steps == "all" else tuple(int(x) for x in args.steps.split(","))
-    ds = wbgt_from_grib(args.grib, timesteps=steps, time_mode=args.time_mode, workers=args.workers)
+    ds = wbgt_from_grib(args.grib, timesteps=steps, time_mode=args.time_mode, workers=args.workers,
+                        pair=args.pair, solar_time_correction=args.solar_time_correction,
+                        wind_height=args.wind_height)
     enc = {v: {"zlib": True, "complevel": 4} for v in ds.data_vars}
     ds.to_netcdf(args.output, encoding=enc)
     print(args.output)

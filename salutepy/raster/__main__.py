@@ -15,7 +15,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from .engine import compute, list_indices
+from .engine import WIND_TARGET, compute, list_indices
 from .io import open_raster, open_rasters, write_geotiff, write_netcdf
 from .variables import standardize
 
@@ -37,6 +37,9 @@ def main(argv=None) -> int:
     ap.add_argument("--no-classes", action="store_true", help="do not write the index classes")
     ap.add_argument("--tiff-units", action="append", default=[], metavar="NAME=UNITS",
                     help="units of a GeoTIFF variable, e.g. t=K (default: degC)")
+    ap.add_argument("--wind-height", type=float, default=10.0,
+                    help="height (m) of the input wind, default 10; reduced to 10 m for UTCI, 1.1 m for PET, "
+                         "2 m for WBGT and mrt_globe")
     ap.add_argument("--vpd-unit", default="hPa", choices=["hPa", "kPa"], help="unit of the vapour pressure deficit (vpd)")
     args = ap.parse_args(argv)
 
@@ -59,7 +62,8 @@ def main(argv=None) -> int:
         ap.error("give an input file or --var files")
     std = standardize(ds, mapping=dict(kv.split("=", 1) for kv in args.map), deaccumulate=args.deaccumulate)
     out = compute(std, args.indices, workers=args.workers, classes=not args.no_classes, time=args.time,
-                  params={"vpd": {"unit": args.vpd_unit}})
+                  params={"vpd": {"unit": args.vpd_unit},
+                          **{k: {"wind_height": args.wind_height} for k in WIND_TARGET}})
     outp = Path(args.output)
     if outp.suffix.lower() in (".tif", ".tiff"):
         for v in out.data_vars:

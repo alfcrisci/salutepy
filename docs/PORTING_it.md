@@ -474,10 +474,10 @@ sole, WBGT ombra e temperatura dell'aria) da GeoTIFF di temperatura (degC), umid
 e radiazione globale (W/m2). Al posto di data/ora si dà l'altezza del sole in gradi (GeoTIFF o numero):
 
 ```
-python -m salutepy.raster.indici_tif --t t2m.tif --rh rh.tif --wind ws10.tif --rad glob.tif --elev 55 -o indici
+python -m salutepy.raster.indici_tif --t t2m.tif --rh rh.tif --wind ws2.tif --rad glob.tif --elev 55 -o indici
 ```
 
 Un GeoTIFF per indice nella cartella `-o`, stessa griglia degli ingressi (più bande = più ore, nello stesso
-ordine). Opzioni: `--wind-height` (quota del vento, default 10 m: UTCI a 10 m, WBGT a 2 m, PET a 1.1 m),
+ordine). Opzioni: `--wind-height` (quota del vento in ingresso, default 2 m; `--wind-height 10` per vento a 10 m; UTCI a 10 m, WBGT a 2 m, PET a 1.1 m),
 `--tmrt globe|solar`, `--globe-diam` (default 0.15 m, come i NetCDF operativi), `--pair`, `--indici utci,pet,...`, `-w`. Il WBGT con l'elevazione data
 coincide con `wbgt_liljegren` con data/ora a parità di angolo zenitale (test).

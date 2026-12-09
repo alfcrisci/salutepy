@@ -4,6 +4,23 @@
 
 - Vapour pressure deficit (`vpd`, hPa or kPa) in `salutepy.raster` and `indici_tif`;
   `indici_tif` computes `vpd`, `airtiwtl` and `airtwtl` without wind, radiation and sun elevation.
+- WBGT of Liljegren from GRIB uses the same air pressure as `indici_tif` (1013.25 hPa instead of
+  1010 hPa) in `raster.compute` and in `pipeline.wbgt_grib` with `time_mode="valid"`; with
+  `time_mode="r"` (default of `meteosalute_nc`) it stays at 1010 hPa, as HeatStress and the
+  operational R script. New `pair` argument and `--pair` option in `pipeline.wbgt_grib`.
+- WBGT of Liljegren from GRIB uses the true sun position (hour angle with the longitude of each
+  pixel and the equation of time, `solar_time_correction=True`) in `raster.compute` and in
+  `pipeline.wbgt_grib` with `time_mode="valid"`, so it matches `indici_tif` given the real sun
+  elevation; `time_mode="r"` keeps the HeatStress convention (longitude 0). New
+  `--solar-time-correction / --no-solar-time-correction` option in `pipeline.wbgt_grib`.
+- Wind for the WBGT of Liljegren always at 2 m: `raster.compute` now reduces the wind from 10 m
+  (`wind_height` parameter, as `pipeline.wbgt_grib`, which gets `wind_height` / `--wind-height`, default 10).
+  **Changed default:** `indici_tif` takes the input wind at 2 m (`--wind-height 2`); use
+  `--wind-height 10` for wind at 10 m (in 0.3.0 the default was 10).
+- `raster.compute` reduces the wind for each index as `indici_tif`: UTCI at 10 m, PET at 1.1 m,
+  `mrt_globe` and WBGT at 2 m, from the dataset wind at `wind_height` (default 10 m, as in GRIB
+  files); new `--wind-height` option of `python -m salutepy.raster`. **Changes PET and `mrt_globe`**,
+  which before used the 10 m wind as it was.
 
 ## 0.3.0 (2026-11-25)
 
