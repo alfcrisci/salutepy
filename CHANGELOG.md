@@ -21,6 +21,11 @@
   `mrt_globe` and WBGT at 2 m, from the dataset wind at `wind_height` (default 10 m, as in GRIB
   files); new `--wind-height` option of `python -m salutepy.raster`. **Changes PET and `mrt_globe`**,
   which before used the 10 m wind as it was.
+- `pipeline.meteosalute_nc` (and `compute_step`, used by `icon_moloch.py`): `--time-mode valid` now
+  computes the WBGT with the true sun and 1013.25 hPa (follows `wbgt_grib`); new `pair` /
+  `solar_time_correction` arguments and `--pair`, `--solar-time-correction / --no-solar-time-correction`
+  options (`--pair 1010 --no-solar-time-correction` = WBGT of the R script `meteosalute_op_dir_mol01.r`).
+  The NetCDF files record `wbgt_pair_hPa` and `wbgt_solar_time_correction` in the global attributes.
 
 ## 0.3.0 (2026-11-25)
 

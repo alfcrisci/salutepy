@@ -137,7 +137,10 @@ python -m salutepy.pipeline.meteosalute_nc 2026112312_mol01gfs.grb2 -d out --all
 ```
 
 `--time-mode r` (default) reproduces the operational script exactly, including its time
-convention; `--time-mode valid` uses the true UTC valid time for the sun position.
+convention; `--time-mode valid` uses the true UTC valid time for the sun position, and for the WBGT
+of Liljegren the true sun (pixel longitude and equation of time) and 1013.25 hPa, as `indici_tif`.
+`--pair 1010 --no-solar-time-correction` gives the WBGT of HeatStress (longitude 0, 1010 hPa), as
+the corrected R script `meteosalute_op_dir_mol01.r`.
 
 ### Validation
 
@@ -309,7 +312,10 @@ python -m salutepy.pipeline.meteosalute_nc 2026112312_mol01gfs.grb2 -d out --all
 ```
 
 `--time-mode r` (predefinito) riproduce esattamente lo script operativo, compresa la sua
-convenzione sui tempi; `--time-mode valid` usa il vero tempo valido UTC per la posizione del sole.
+convenzione sui tempi; `--time-mode valid` usa il vero tempo valido UTC per la posizione del sole e,
+per il WBGT di Liljegren, il sole vero (longitudine del pixel ed equazione del tempo) e 1013,25 hPa,
+come `indici_tif`. Con `--pair 1010 --no-solar-time-correction` il WBGT è quello di HeatStress
+(longitudine 0, 1010 hPa), come lo script R corretto `meteosalute_op_dir_mol01.r`.
 
 ### Validazione
 

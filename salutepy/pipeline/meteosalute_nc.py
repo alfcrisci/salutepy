@@ -19,7 +19,11 @@ Uso::
 * clomin/clomax con il metabolismo del primo pixel per tutta la griglia (il wrapper R passa M[0]).
 
 ``--time-mode valid`` usa invece il tempo valido UTC per il sole e per il NetCDF, hour=TRUE
-e il metabolismo di ogni pixel per clomin/clomax (mrt_globe sempre con 0.15 m).
+e il metabolismo di ogni pixel per clomin/clomax (mrt_globe sempre con 0.15 m). Il WBGT di Liljegren
+usa il sole vero (longitudine di ogni pixel ed equazione del tempo) e 1013.25 hPa, come
+``raster.indici_tif`` (vedi ``pipeline.wbgt_grib``); per riprodurre esattamente
+meteosalute_op_dir_mol01.r (_fix, HeatStress: longitudine 0 e 1010 hPa) aggiungere
+``--pair 1010 --no-solar-time-correction``.
 In questa modalità il nome del file è l'ora locale italiana del tempo valido, con l'offset
 (CET = UTC+1, CEST = UTC+2) del primo file tenuto fisso per tutto il run: d'inverno con
 ``--first-step 12`` il primo file è ``…00`` come d'estate con ``--first-step 11``.
@@ -46,7 +50,7 @@ from ..indices.misc import metabolism, windchill_class_wk
 from ..indices.sun_position import sunposition_rbiometeo
 from ..raster.io import open_raster
 from .meteosalute_wbgt_nc import EPOCH_1992, FILL, run_of
-from .wbgt_grib import wbgt_from_grib
+from .wbgt_grib import PAIR_DEFAULT, PAIR_R, wbgt_from_grib
 
 # ordine e unità delle variabili come in nc_create() dello script R
 VARIABLES = [
@@ -86,12 +90,17 @@ def _extra(raw, key):
     return np.full(raw.sizes["latitude"] * raw.sizes["longitude"], np.nan)
 
 
-def compute_step(ds, run, i, time_mode="r", first_step=11, fill=None, workers=None):
-    """Tutte le 42 variabili (vettori in ordine R: nord->sud, ovest->est) per l'i-esimo file."""
+def compute_step(ds, run, i, time_mode="r", first_step=11, fill=None, workers=None, pair=None,
+                 solar_time_correction=None):
+    """Tutte le 42 variabili (vettori in ordine R: nord->sud, ovest->est) per l'i-esimo file.
+
+    ``pair`` e ``solar_time_correction``: WBGT di Liljegren, vedi ``wbgt_from_grib`` (None = default
+    del ``time_mode``: 1013.25 hPa e sole vero con "valid", 1010 hPa e longitudine 0 con "r")."""
     run_day = run.astype("datetime64[D]").astype("datetime64[s]")
     valid = run + np.timedelta64(first_step - 1 + i - 1, "h")
     w = wbgt_from_grib(ds, valid_time=valid, time_mode=time_mode, workers=workers,
-                       r_first_step=first_step).isel(valid_time=0).sortby("latitude", ascending=False)
+                       r_first_step=first_step, pair=pair, solar_time_correction=solar_time_correction)
+    w = w.isel(valid_time=0).sortby("latitude", ascending=False)
     raw = ds.sel(valid_time=valid).sortby("latitude", ascending=False)
     f = lambda a: np.asarray(a, dtype=float).ravel()  # noqa: E731
     T, TD, ws, w2, sol = f(w.ta2m), f(w.td2m), f(w.wind10m), f(w.wind2m), f(w.solar)
@@ -184,7 +193,8 @@ def rome_offset_h(t) -> int:
 
 
 def crea_netcdf(grib, outdir="esempio", first_step=11, n_files=72, time_mode="r", workers=None,
-                compress=False, prefix="mol01gfs12_", fillrk=None, verbose=True) -> list[Path]:
+                compress=False, prefix="mol01gfs12_", fillrk=None, verbose=True, pair=None,
+                solar_time_correction=None) -> list[Path]:
     t_start = time.perf_counter()
     if workers:
         try:
@@ -206,6 +216,8 @@ def crea_netcdf(grib, outdir="esempio", first_step=11, n_files=72, time_mode="r"
     if not n_files:
         n_files = ds.sizes.get("valid_time", 1) - (first_step - 1)
     files = []
+    w_pair = float(pair) if pair is not None else (PAIR_R if time_mode == "r" else PAIR_DEFAULT)  # come wbgt_from_grib
+    w_stc = bool(solar_time_correction) if solar_time_correction is not None else time_mode == "valid"
     offset = rome_offset_h(run + np.timedelta64(first_step - 1, "h"))  # fisso per tutto il run
     if verbose and time_mode == "valid":
         print(f"Nomi dei file in ora italiana: UTC+{offset} (passo iniziale {first_step})", flush=True)
@@ -218,9 +230,11 @@ def crea_netcdf(grib, outdir="esempio", first_step=11, n_files=72, time_mode="r"
             # come lo script R storico: sempre valido + 2 h
             label = run_day + np.timedelta64(1, "D") + np.timedelta64(first_step - 11 + i - 1, "h")
         out = outdir / f"{prefix}{label.astype(object):%Y%m%d%H}.nc"
-        fields, lat, lon, valid, tnc = compute_step(ds, run, i, time_mode, first_step, fill, workers)
+        fields, lat, lon, valid, tnc = compute_step(ds, run, i, time_mode, first_step, fill, workers,
+                                                    pair=pair, solar_time_correction=solar_time_correction)
         write_step(out, fields, lat, lon, tnc, compress=compress, attrs={
             "source": str(grib), "valid_time_utc": str(valid), "time_mode": time_mode,
+            "wbgt_pair_hPa": w_pair, "wbgt_solar_time_correction": str(w_stc),
             "producer": "salutepy.pipeline.meteosalute_nc"})
         files.append(out)
         if verbose:
@@ -242,10 +256,16 @@ def main(argv=None):
     ap.add_argument("--time-mode", default="r", choices=["r", "valid"])
     ap.add_argument("--fillrk", help="fillrkmoloch02.rds (default: copia inclusa nel pacchetto)")
     ap.add_argument("--compress", action="store_true", help="compressione zlib (file più piccoli)")
+    ap.add_argument("--pair", type=float, default=None,
+                    help="pressione (hPa) per il WBGT; default 1013.25 con --time-mode valid, 1010 con r")
+    ap.add_argument("--solar-time-correction", action=argparse.BooleanOptionalAction, default=None,
+                    help="WBGT con il sole vero (longitudine ed equazione del tempo); default sì con "
+                         "--time-mode valid, no con r (come HeatStress)")
     a = ap.parse_args(argv)
     if a.all:
         a.first_step, a.n_files = 1, 0
-    crea_netcdf(a.grib, a.outdir, a.first_step, a.n_files, a.time_mode, a.workers, a.compress, fillrk=a.fillrk)
+    crea_netcdf(a.grib, a.outdir, a.first_step, a.n_files, a.time_mode, a.workers, a.compress, fillrk=a.fillrk,
+                pair=a.pair, solar_time_correction=a.solar_time_correction)
     return 0
 
 
