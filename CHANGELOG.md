@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `biometeo.js`, `wbgt_sun`: arguments were passed in the wrong order to `tglob_sphere` and
+  `natural_wetbulb`, so the globe temperature never exceeded air temperature + 0.8 degC; `tglob_sphere` no
+  longer returns NaN with strong wind and no sun. The Python WBGT is not affected.
 - Vapour pressure deficit (`vpd`, hPa or kPa) in `salutepy.raster` and `indici_tif`;
   `indici_tif` computes `vpd`, `airtiwtl` and `airtwtl` without wind, radiation and sun elevation.
 - WBGT of Liljegren from GRIB uses the same air pressure as `indici_tif` (1013.25 hPa instead of
